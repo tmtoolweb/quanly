@@ -304,11 +304,14 @@
             document.getElementById('dashboard').style.display = 'block';
             document.getElementById('user-display').innerText = loggedInUserEmail;
 
-            if (loggedInUserEmail === "admin@gmail.com") {
-                document.getElementById('role-display').innerText = "(Tổng Quản Trị)";
-                document.getElementById('admin-tab-menu').style.display = 'block';
-                document.getElementById('admin-selector-box').style.display = 'block'; 
-                loadAllUsersForAdmin(); 
+            // Tạo một danh sách các Email được cấp quyền Admin
+const adminEmails = ["admin@gmail.com", "nguyendanhmanh@gmail.com", "tuelzd@gmail.com"];
+
+if (adminEmails.includes(loggedInUserEmail)) {
+    document.getElementById('role-display').innerText = "(Tổng Quản Trị)";
+    document.getElementById('admin-tab-menu').style.display = 'block';
+    document.getElementById('admin-selector-box').style.display = 'block'; 
+    loadAllUsersForAdmin();
             } else {
                 document.getElementById('role-display').innerText = "(Thành Viên)";
                 document.getElementById('admin-tab-menu').style.display = 'none';
