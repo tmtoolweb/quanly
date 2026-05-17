@@ -303,23 +303,85 @@
     auth.onAuthStateChanged((user) => {
         if (user) {
             loggedInUserEmail = user.email ? user.email.toLowerCase().trim() : "";
-            
-            // KIỂM TRA CHẶN EMAIL KHÔNG THUỘC DANH SÁCH ADMIN
-            if (!adminEmails.map(email => email.toLowerCase().trim()).includes(loggedInUserEmail)) {
-                alert("Thông báo: Vui lòng liên hệ email TMTool.Admin@gmail.com để cấp user.");
-                auth.signOut(); // Đăng xuất ngay lập tức ra khỏi Firebase Client
-                return;
-            }
+            const currentPrefixKey = loggedInUserEmail.split('@')[0]; // Lấy phần tên trước chữ @ (ví dụ: cuongvn)
 
-            document.getElementById('login-form').style.display = 'none';
-            document.getElementById('dashboard').style.display = 'block';
-            document.getElementById('user-display').innerText = loggedInUserEmail;
+            // 1. Đọc nhanh toàn bộ danh sách User hiện hữu trên Database để kiểm tra chuyên sâu
+            database.ref('manager_devices').once('value').then((snapshot) => {
+                const allData = snapshot.val() || {};
+                const existingUsers = Object.keys(allData).map(key => key.toLowerCase().trim());
 
-            // Tất cả email thỏa mãn bộ lọc bên trên đều được phân bổ làm Tổng Quản Trị
-            document.getElementById('role-display').innerText = "(Tổng Quản Trị)";
-            document.getElementById('admin-tab-menu').style.display = 'block';
-            document.getElementById('admin-selector-box').style.display = 'block'; 
-            loadAllUsersForAdmin(); 
+                // Kiểm tra xem email đăng nhập có thuộc nhóm Admin cố định không
+                const isAdmin = adminEmails.map(email => email.toLowerCase().trim()).includes(loggedInUserEmail);
+                
+                // Kiểm tra xem tên tiền tố (uKey) có tồn tại trong các nhánh dữ liệu của Database không
+                const isExistingUser = existingUsers.includes(currentPrefixKey);
+
+                // THẰNG NÀY LẠ HOẮC: Không phải Admin cũng không có tên trong danh sách User hiện hữu -> CHẶN
+                if (!isAdmin && !isExistingUser) {
+                    alert("Thông báo: Vui lòng liên hệ email TMTool.Admin@gmail.com để cấp user.");
+                    auth.signOut(); // Đăng xuất ngay lập tức
+                    return;
+                }
+
+                // Nếu vượt qua bộ lọc chặn phía trên, bắt đầu phân quyền giao diện:
+                document.getElementById('login-form').style.display = 'none';
+                document.getElementById('dashboard').style.display = 'block';
+                document.getElementById('user-display').innerText = loggedInUserEmail;
+
+                if (isAdmin) {
+                    // Cấu hình giao diện đặc quyền Tổng Quản Trị (Admin)
+                    document.getElementById('role-display').innerText = "(Tổng Quản Trị)";
+                    document.getElementById('admin-tab-menu').style.display = 'block';
+                    document.getElementById('admin-selector-box').style.display = 'block'; 
+                    loadAllUsersForAdmin(); 
+                } else {
+                    // Cấu hình giao diện dành cho Thành Viên thường hiện hữu
+                    document.getElementById('role-display').innerText = "(Thành Viên)";
+                    document.getElementById('admin-tab-menu').style.display = 'none';
+                    document.getElementById('admin-selector-box').style.display = 'none';
+                    
+                    targetOwner = currentPrefixKey; // Gán nhánh dữ liệu mục tiêu bằng chính tên của user thường
+                    listenToDeviceData(targetOwner); // Chỉ lắng nghe và hiển thị máy của riêng mình
+                }
+
+            }).catch((error) => {
+                // Trường hợp Rules Firebase chặn không cho đọc (do chưa phân quyền đọc root cho user thường)
+                // Ta dùng phương án dự phòng: Thử lắng nghe trực tiếp vào nhánh riêng của họ xem có tồn tại không.
+                const currentPrefixKey = loggedInUserEmail.split('@')[0];
+                const isAdmin = adminEmails.map(email => email.toLowerCase().trim()).includes(loggedInUserEmail);
+
+                if (isAdmin) {
+                    document.getElementById('login-form').style.display = 'none';
+                    document.getElementById('dashboard').style.display = 'block';
+                    document.getElementById('user-display').innerText = loggedInUserEmail;
+                    document.getElementById('role-display').innerText = "(Tổng Quản Trị)";
+                    document.getElementById('admin-tab-menu').style.display = 'block';
+                    document.getElementById('admin-selector-box').style.display = 'block'; 
+                    loadAllUsersForAdmin();
+                } else {
+                    // Kiểm tra nhánh riêng của user thường xem có dữ liệu hoặc đã được khởi tạo (KHOI_TAO) chưa
+                    database.ref(`manager_devices/${currentPrefixKey}`).once('value').then((subSnap) => {
+                        if (subSnap.exists()) {
+                            document.getElementById('login-form').style.display = 'none';
+                            document.getElementById('dashboard').style.display = 'block';
+                            document.getElementById('user-display').innerText = loggedInUserEmail;
+                            document.getElementById('role-display').innerText = "(Thành Viên)";
+                            document.getElementById('admin-tab-menu').style.display = 'none';
+                            document.getElementById('admin-selector-box').style.display = 'none';
+                            
+                            targetOwner = currentPrefixKey;
+                            listenToDeviceData(targetOwner);
+                        } else {
+                            alert("Thông báo: Vui lòng liên hệ email TMTool.Admin@gmail.com để cấp user.");
+                            auth.signOut();
+                        }
+                    }).catch(() => {
+                        alert("Thông báo: Vui lòng liên hệ email TMTool.Admin@gmail.com để cấp user.");
+                        auth.signOut();
+                    });
+                }
+            });
+
         } else {
             document.getElementById('login-form').style.display = 'block';
             document.getElementById('dashboard').style.display = 'none';
